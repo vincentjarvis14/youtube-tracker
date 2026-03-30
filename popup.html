@@ -1,0 +1,660 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>YouTube Tracker</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ══ YouTube Dark Mode Design System ══ */
+    :root {
+      --y:        #ff0000;
+      --y2:       #cc0000;
+      --y-dim:    rgba(255,0,0,0.10);
+      --y-dim2:   rgba(255,0,0,0.18);
+      --y-border: rgba(255,0,0,0.35);
+
+      --bg:       #0f0f0f;
+      --bg2:      #212121;
+      --bg3:      #272727;
+      --bg4:      #3f3f3f;
+
+      /* kept for queue card compat */
+      --glass-1:  rgba(255,255,255,0.04);
+      --glass-2:  rgba(255,255,255,0.08);
+      --border-1: rgba(255,255,255,0.08);
+      --border-2: rgba(255,255,255,0.16);
+      --border-y: rgba(255,0,0,0.4);
+
+      --text:     #f1f1f1;
+      --text2:    #aaaaaa;
+      --text3:    #717171;
+      --text4:    rgba(255,255,255,0.18);
+
+      --green:    #46d160;
+      --green-s:  rgba(70,209,96,0.12);
+      --red:      #ff4e45;
+      --red-s:    rgba(255,78,69,0.12);
+      --amber:    #ffb300;
+      --amber-s:  rgba(255,179,0,0.12);
+      --blue:     #5eb8ff;
+      --purple:   #c084fc;
+    }
+
+    body {
+      width: 800px;
+      min-height: 1080px;
+      min-width: 380px;
+      max-width: 1400px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Roboto', -apple-system, Arial, sans-serif;
+      font-size: 13px;
+      line-height: 1.5;
+      overflow: auto;
+      resize: both;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; top: 10px; left: 50%;
+      transform: translateX(-50%) translateY(-90px);
+      background: rgba(15,15,15,0.97);
+      border: 1px solid var(--border-2);
+      border-radius: 8px; padding: 10px 16px;
+      display: flex; align-items: center; gap: 9px;
+      font-size: 12px; font-weight: 500; white-space: nowrap;
+      z-index: 9999;
+      transition: transform 0.35s cubic-bezier(0.34,1.56,0.64,1);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.7);
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); }
+    #toast.success { border-color: rgba(70,209,96,0.4); }
+    #toast.error   { border-color: rgba(255,78,69,0.4); }
+    .toast-bar { position: absolute; bottom: 0; left: 0; height: 2px; border-radius: 0 0 8px 8px; width: 100%; }
+    #toast.success .toast-bar { background: var(--green); animation: shrink 2.5s linear forwards; }
+    #toast.error   .toast-bar { background: var(--red);   animation: shrink 3s   linear forwards; }
+    @keyframes shrink { from{width:100%} to{width:0%} }
+
+    /* ── HEADER — style YouTube ── */
+    .header {
+      position: relative; z-index: 200;
+      background: var(--bg);
+      border-bottom: 1px solid rgba(255,255,255,0.10);
+      padding: 14px 20px 0;
+    }
+    .header-top {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .app-identity { display: flex; align-items: center; gap: 12px; }
+
+    /* Icône YouTube play button */
+    .app-icon {
+      width: 42px; height: 30px; border-radius: 8px; flex-shrink: 0;
+      background: var(--y);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px; color: #fff;
+    }
+
+    .app-name {
+      font-size: 18px; font-weight: 700; letter-spacing: -0.5px; color: var(--text);
+      line-height: 1;
+    }
+    .app-name em { color: var(--y); font-style: normal; }
+    .app-tagline { font-size: 11px; color: var(--text3); margin-top: 3px; }
+
+    /* Connexion pill — style YouTube outlined */
+    .conn-pill {
+      display: flex; align-items: center; gap: 6px;
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 18px; padding: 5px 14px;
+      font-size: 11px; font-weight: 500; color: var(--text3);
+      transition: all 0.2s;
+    }
+    .conn-pill.on { border-color: rgba(70,209,96,0.4); color: var(--green); }
+    .conn-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .conn-pill.on .conn-dot { animation: connPulse 2s infinite; }
+    @keyframes connPulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+    /* ── Client selector ── */
+    .client-selector {
+      background: var(--bg2);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 8px;
+      padding: 11px 14px; margin-bottom: 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; transition: background 0.15s; position: relative;
+    }
+    .client-selector:hover { background: var(--bg3); }
+    .client-selector-left { display: flex; align-items: center; gap: 12px; }
+    .client-selector-label { font-size: 10px; font-weight: 500; color: var(--text3); margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .client-selector-value { font-size: 14px; font-weight: 600; color: var(--text); }
+    .client-selector-value.none { color: var(--text3); font-weight: 400; font-style: italic; font-size: 13px; }
+    .client-active-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--y); flex-shrink: 0;
+      animation: activeDot 2.5s ease-in-out infinite;
+    }
+    @keyframes activeDot {
+      0%,100% { box-shadow: 0 0 0 3px rgba(255,0,0,0.15); }
+      50%      { box-shadow: 0 0 0 5px rgba(255,0,0,0.06); }
+    }
+    .client-chevron { color: var(--text3); font-size: 12px; transition: transform 0.2s; }
+    .client-selector.open .client-chevron { transform: rotate(180deg); }
+
+    .client-dropdown {
+      display: none; position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+      background: var(--bg2);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px; overflow: hidden; z-index: 300;
+      box-shadow: 0 16px 48px rgba(0,0,0,0.6);
+    }
+    .client-dropdown.show { display: block; }
+    .client-option { display: flex; align-items: center; justify-content: space-between; padding: 11px 14px; cursor: pointer; transition: background 0.12s; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 14px; font-weight: 500; }
+    .client-option:last-child { border-bottom: none; }
+    .client-option:hover { background: var(--bg3); }
+    .client-option.active { background: rgba(255,0,0,0.08); }
+    .client-option-check { color: var(--y); opacity: 0; font-size: 14px; }
+    .client-option.active .client-option-check { opacity: 1; }
+    .client-option-none { color: var(--text3); font-style: italic; font-weight: 400; font-size: 13px; }
+
+    /* ── TABS — YouTube filter chips ── */
+    .tabs {
+      display: flex; gap: 8px;
+      padding: 12px 0 0;
+      overflow-x: auto;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      flex-shrink: 0;
+      padding: 6px 16px;
+      font-size: 13px; font-weight: 500;
+      color: var(--text);
+      background: var(--bg2);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+      user-select: none; line-height: 1.4;
+      margin-bottom: 1px;
+    }
+    .tab:hover { background: var(--bg3); }
+    .tab.active {
+      background: #f1f1f1;
+      color: #0f0f0f;
+      border-color: #f1f1f1;
+      font-weight: 600;
+    }
+
+    /* ── Content ── */
+    .content {
+      padding: 16px 20px 24px;
+      position: relative; z-index: 1;
+    }
+
+    .panel { display: none; }
+    .panel.active { display: block; animation: fadeUp 0.18s ease; }
+    @keyframes fadeUp { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:translateY(0)} }
+
+    /* ── Section header ── */
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    .section-label { font-size: 16px; font-weight: 600; color: var(--text); }
+    .count-badge {
+      background: var(--bg2);
+      border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text2);
+      border-radius: 4px; padding: 2px 10px;
+      font-size: 12px; font-weight: 500;
+    }
+
+    /* ── BULLES YOUTUBE ── */
+    #panel-logs { position: relative; overflow: hidden; min-height: 280px; }
+    .section-header, .log-list, .empty-state { position: relative; z-index: 2; }
+
+    .youtube-bubble {
+      position: absolute; bottom: -70px;
+      pointer-events: none; user-select: none;
+      z-index: 1; opacity: 0; will-change: transform, opacity;
+    }
+    @keyframes floatUp {
+      0%   { transform: translateY(0)      rotate(-5deg)  scale(0.8);  opacity: 0; }
+      12%  { opacity: 1; }
+      85%  { opacity: 0.65; }
+      100% { transform: translateY(-560px) rotate(15deg)  scale(1.05); opacity: 0; }
+    }
+    @keyframes floatUpWiggle {
+      0%   { transform: translateY(0)      rotate(5deg)   scale(0.8);  opacity: 0; }
+      10%  { opacity: 1; }
+      30%  { transform: translateY(-150px) rotate(-10deg) scale(0.95); }
+      60%  { transform: translateY(-320px) rotate(12deg)  scale(1.0);  }
+      85%  { opacity: 0.6; }
+      100% { transform: translateY(-560px) rotate(-6deg)  scale(1.05); opacity: 0; }
+    }
+    @keyframes floatUpSway {
+      0%   { transform: translateY(0)      rotate(0deg)   scale(0.75); opacity: 0; }
+      10%  { opacity: 0.9; }
+      35%  { transform: translateY(-180px) rotate(-14deg) scale(0.9);  }
+      65%  { transform: translateY(-350px) rotate(10deg)  scale(1.0);  }
+      85%  { opacity: 0.5; }
+      100% { transform: translateY(-560px) rotate(-4deg)  scale(1.0);  opacity: 0; }
+    }
+
+    /* ── LOG LIST — grille YouTube 2 colonnes ── */
+    .log-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px 12px;
+      max-height: 780px;
+      overflow-y: auto;
+    }
+    .log-list::-webkit-scrollbar { width: 3px; }
+    .log-list::-webkit-scrollbar-thumb { background: var(--bg4); border-radius: 3px; }
+    * { scrollbar-width: thin; scrollbar-color: var(--bg4) transparent; }
+
+    /* Video card */
+    .log-item {
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      padding: 0;
+      cursor: default;
+      transition: opacity 0.2s;
+    }
+    .log-item:hover { opacity: 0.85; }
+    .log-item.success.new { animation: none; }
+
+    /* Thumbnail 16:9 */
+    .log-thumb {
+      position: relative;
+      width: 100%;
+      padding-top: 56.25%;
+      background: var(--bg2);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .log-thumb-inner {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 6px;
+    }
+    .log-thumb-initial {
+      font-size: 28px; font-weight: 700; color: rgba(255,255,255,0.15);
+      line-height: 1; text-transform: uppercase;
+    }
+    .log-thumb-play {
+      font-size: 22px; color: rgba(255,255,255,0.25);
+      line-height: 1;
+    }
+    /* Miniature YouTube réelle */
+    .log-thumb-img {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+    /* couleur de fond par statut */
+    .log-item.success .log-thumb { background: #1a2318; }
+    .log-item.error   .log-thumb { background: #221818; }
+    .log-item.pending .log-thumb { background: #1f1c10; }
+
+    /* Badge statut en bas à droite du thumb */
+    .log-thumb-status {
+      position: absolute; bottom: 7px; right: 7px;
+      font-size: 10px; font-weight: 700;
+      padding: 2px 7px; border-radius: 4px;
+      line-height: 1.4; z-index: 2;
+    }
+    .log-thumb-status.ok   { background: rgba(70,209,96,0.18);  color: var(--green); }
+    .log-thumb-status.err  { background: rgba(255,78,69,0.18);  color: var(--red); }
+    .log-thumb-status.wait { background: rgba(255,179,0,0.18);  color: var(--amber); }
+
+    /* Durée / timestamp en bas à gauche */
+    .log-thumb-time {
+      position: absolute; bottom: 7px; left: 7px;
+      font-size: 10px; font-weight: 600; color: var(--text);
+      background: rgba(0,0,0,0.75); border-radius: 3px; padding: 1px 5px;
+      z-index: 2;
+    }
+
+    /* Barre de progression (pending) */
+    .log-thumb-progress {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--amber), rgba(255,179,0,0.3));
+      animation: pendingPulse 2s ease-in-out infinite;
+      z-index: 2;
+    }
+    @keyframes pendingPulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    /* Métadonnées sous la miniature */
+    .log-card-meta { padding: 0 2px; }
+    .log-content {
+      font-size: 13px; font-weight: 500; color: var(--text);
+      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
+      overflow: hidden; line-height: 1.45; margin-bottom: 5px;
+    }
+    /* Commentaire posté → barré + gris */
+    .log-item.success .log-content { text-decoration: line-through; color: var(--text3); }
+
+    .log-channel {
+      font-size: 12px; color: var(--text2); font-weight: 400;
+      display: block; margin-bottom: 3px;
+    }
+    .log-client-chip {
+      display: inline-block;
+      font-size: 10px; font-weight: 500; padding: 1px 7px; border-radius: 4px;
+      background: rgba(192,132,252,0.1); color: var(--purple);
+      border: 1px solid rgba(192,132,252,0.18);
+      margin-bottom: 3px;
+    }
+    .log-time   { font-size: 11px; color: var(--text3); }
+    .log-status { font-size: 11px; font-weight: 500; }
+    .log-status.ok   { color: var(--green); }
+    .log-status.err  { color: var(--red); }
+    .log-status.wait { color: var(--amber); }
+
+    /* empty state full-width */
+    .log-list > .empty-state {
+      grid-column: 1 / -1;
+    }
+    .empty-state { text-align: center; padding: 42px 20px; color: var(--text3); }
+    .empty-icon  { font-size: 30px; margin-bottom: 10px; opacity: 0.35; }
+    .empty-state p { font-size: 13px; line-height: 1.75; }
+
+    /* ── Boutons — YouTube style ── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      gap: 7px; padding: 10px 20px; border-radius: 18px;
+      font-size: 13px; font-weight: 500;
+      cursor: pointer; border: none;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--y);
+      color: #fff; width: 100%;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--y2); }
+
+    .btn-secondary {
+      background: var(--bg2);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: var(--text);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--bg3); }
+
+    .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+    .btn-row .btn { flex: 1; }
+
+    /* ── Config ── */
+    .form-group { margin-bottom: 12px; }
+    .form-label { display: block; font-size: 11px; font-weight: 500; color: var(--text2); margin-bottom: 5px; }
+    .form-input {
+      width: 100%; background: var(--bg2);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 4px;
+      color: var(--text); font-size: 13px; padding: 9px 12px;
+      outline: none; transition: border-color 0.15s;
+      font-family: inherit;
+    }
+    .form-input:focus { border-color: rgba(255,255,255,0.3); }
+    .form-input::placeholder { color: var(--text4); }
+    select.form-input { cursor: pointer; }
+    .form-hint { font-size: 11px; color: var(--text3); margin-top: 4px; line-height: 1.5; }
+    .form-hint a { color: var(--y); text-decoration: none; }
+    .divider {
+      font-size: 12px; font-weight: 600; color: var(--text2);
+      margin: 16px 0 10px; padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .alert { padding: 10px 13px; border-radius: 4px; font-size: 12px; margin-bottom: 10px; display: none; border-left: 3px solid; }
+    .alert.success { background: var(--green-s); border-color: var(--green); color: var(--green); }
+    .alert.error   { background: var(--red-s);   border-color: var(--red);   color: var(--red); }
+    .alert.show { display: block; }
+
+    /* ── Stats ── */
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+    .stat-card {
+      background: var(--bg2);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px; padding: 14px 16px;
+      position: relative; overflow: hidden; transition: background 0.15s;
+    }
+    .stat-card:hover { background: var(--bg3); }
+    .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+    .stat-card.red::before   { background: var(--y); }
+    .stat-card.green::before { background: var(--green); }
+    .stat-card.white::before { background: var(--text3); }
+    .stat-label { font-size: 11px; font-weight: 500; color: var(--text3); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat-value { font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -1px; color: var(--text); }
+    .stat-value.red   { color: var(--y); }
+    .stat-value.green { color: var(--green); }
+    .top-list { font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+    .top-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 4px; transition: background 0.12s; }
+    .top-item:hover { background: var(--bg2); }
+    .top-item-name  { color: var(--text2); font-size: 13px; }
+    .top-item-count { font-weight: 600; font-size: 13px; }
+    .top-item-count.red   { color: var(--y); }
+    .top-item-count.green { color: var(--green); }
+
+    /* ── Queue card ── */
+    .queue-card {
+      display: none;
+      flex-direction: column; align-items: center;
+      background: rgba(255,179,0,0.06);
+      border: 1px solid rgba(255,179,0,0.25);
+      border-radius: 12px; padding: 20px;
+      margin-bottom: 16px; gap: 14px;
+      grid-column: 1 / -1;
+    }
+    .queue-card.visible { display: flex; }
+
+    .queue-gif {
+      width: 260px; height: 180px; object-fit: cover; border-radius: 10px;
+      border: 1px solid rgba(255,179,0,0.2);
+    }
+
+    .queue-info { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+
+    .queue-label {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; font-weight: 600; color: var(--amber);
+      text-transform: uppercase; letter-spacing: 0.08em;
+    }
+    .queue-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--amber);
+      animation: connPulse 1.4s infinite; flex-shrink: 0;
+    }
+
+    .queue-countdown-wrap {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      background: rgba(0,0,0,0.3); border: 1px solid rgba(255,179,0,0.18);
+      border-radius: 10px; padding: 14px 40px; width: 100%;
+    }
+    .queue-countdown-label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255,179,0,0.5); }
+    .queue-countdown-value {
+      font-size: 52px; font-weight: 700; letter-spacing: -2px; line-height: 1;
+      color: var(--amber); font-variant-numeric: tabular-nums;
+    }
+    .queue-countdown-sub { font-size: 11px; color: rgba(255,179,0,0.5); font-weight: 500; }
+
+    .queue-countdown-row { display: flex; align-items: center; gap: 12px; }
+    .queue-pause-btn {
+      background: rgba(255,179,0,0.1); border: 1px solid rgba(255,179,0,0.3);
+      color: var(--amber); border-radius: 8px; font-size: 18px;
+      cursor: pointer; padding: 4px 10px; line-height: 1;
+      transition: background 0.15s, border-color 0.15s;
+      flex-shrink: 0;
+    }
+    .queue-pause-btn:hover { background: rgba(255,179,0,0.22); border-color: rgba(255,179,0,0.5); }
+    .queue-countdown-value.paused { color: rgba(255,179,0,0.4); }
+
+    /* Bouton supprimer (items en file uniquement) */
+    .log-delete-btn {
+      position: absolute; top: 7px; right: 7px;
+      width: 26px; height: 26px; border-radius: 50%;
+      background: rgba(0,0,0,0.72); border: none;
+      color: #fff; font-size: 13px; line-height: 1;
+      cursor: pointer; display: flex; align-items: center; justify-content: center;
+      opacity: 0; transition: opacity 0.15s, background 0.15s;
+      z-index: 3;
+    }
+    .log-item:hover .log-delete-btn { opacity: 1; }
+    .log-delete-btn:hover { background: var(--y); }
+
+    .queue-progress-bar-wrap { width: 100%; height: 3px; background: rgba(255,179,0,0.12); border-radius: 3px; overflow: hidden; }
+    .queue-progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--amber), rgba(255,179,0,0.4));
+      border-radius: 3px; transition: width 1s linear;
+    }
+
+    /* ── Overlay scan ── */
+    #scanOverlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 9999; align-items: center; justify-content: center; flex-direction: column; }
+    #scanOverlay.visible { display: flex; }
+    #scanOverlayContent { display: flex; flex-direction: column; align-items: center; gap: 16px; }
+    .scan-frame { position: relative; width: 168px; height: 128px; }
+    .scan-frame::before, .scan-frame::after { content: ''; position: absolute; inset: -7px; border: 1px solid var(--y); border-radius: 10px; opacity: 0.5; animation: radarPulse 2s ease-in-out infinite; }
+    .scan-frame::after { inset: -14px; opacity: 0.22; animation-delay: 0.5s; }
+    @keyframes radarPulse { 0%,100%{opacity:0.5} 50%{opacity:0.08} }
+    #scanGif { width: 164px; height: 124px; border-radius: 10px; object-fit: cover; border: 1px solid rgba(255,0,0,0.3); box-shadow: 0 0 40px rgba(255,0,0,0.25); display: block; }
+    #scanLabel { font-weight: 700; color: var(--text); font-size: 16px; }
+    .scan-progress { width: 164px; height: 2px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+    .scan-progress-bar { height: 100%; width: 0%; background: var(--y); border-radius: 2px; animation: scanProg 3s ease-in-out infinite; }
+    @keyframes scanProg { 0%{width:0%;opacity:1} 80%{width:100%;opacity:1} 100%{width:100%;opacity:0} }
+    #scanDots { display: flex; gap: 6px; align-items: center; }
+    #scanDots span { color: var(--y); font-size: 26px; font-weight: 900; line-height: 1; animation: dotBounce 1.2s infinite; }
+    #scanDots span:nth-child(2) { animation-delay: 0.2s; }
+    #scanDots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dotBounce { 0%,80%,100%{transform:translateY(0);opacity:0.3} 40%{transform:translateY(-8px);opacity:1} }
+  </style>
+</head>
+<body>
+
+  <div id="toast">
+    <span id="toastIcon">✅</span>
+    <span id="toastMsg">Enregistré dans NocoDB</span>
+    <div class="toast-bar"></div>
+  </div>
+
+  <div class="header">
+    <div class="header-top">
+      <div class="app-identity">
+        <div class="app-icon">▶</div>
+        <div>
+          <div class="app-name">YouTube <em>→</em> NocoDB</div>
+          <div class="app-tagline">tracker v2.2 · 30/03/2026 · ops</div>
+        </div>
+      </div>
+      <div class="conn-pill" id="connBadge">
+        <div class="conn-dot"></div>
+        <span id="connLabel">offline</span>
+      </div>
+    </div>
+
+    <div class="client-selector" id="clientSelector">
+      <div class="client-selector-left">
+        <div class="client-active-dot" id="clientDot"></div>
+        <div>
+          <div class="client-selector-label">Client actif</div>
+          <div class="client-selector-value none" id="clientSelectorValue">Aucun sélectionné</div>
+        </div>
+      </div>
+      <span class="client-chevron" id="clientChevron">▾</span>
+      <div class="client-dropdown" id="clientDropdown"></div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" data-tab="logs">Activité</div>
+      <div class="tab" data-tab="config">Config</div>
+      <div class="tab" data-tab="stats">Stats</div>
+    </div>
+  </div>
+
+  <div class="content">
+
+    <!-- ACTIVITÉ -->
+    <div class="panel active" id="panel-logs">
+      <div class="section-header">
+        <span class="section-label">Dernières actions</span>
+        <span class="count-badge" id="logsCount">0</span>
+      </div>
+
+      <div class="log-list" id="logList">
+        <div class="empty-state">
+          <div class="empty-icon">🎬</div>
+          <p>En attente de vos<br>commentaires YouTube...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- CONFIG -->
+    <div class="panel" id="panel-config">
+      <div id="alertBox" class="alert"></div>
+      <div class="form-group">
+        <div class="form-hint">Base de données : NocoDB (localhost:8080)</div>
+      </div>
+      <div class="divider">Mots-clés de suivi</div>
+      <div class="form-group">
+        <label class="form-label">Mots-clés (séparés par des virgules)</label>
+        <input class="form-input" type="text" id="keywords" placeholder="shine,glow,bright" />
+        <div class="form-hint">Les commentaires contenant ces mots seront tracés</div>
+      </div>
+      <div class="divider">Clients</div>
+      <div class="form-group">
+        <label class="form-label">🧠 Cache des clients</label>
+        <div style="display:flex;align-items:center;gap:9px">
+          <button class="btn btn-secondary" id="btnRefreshClients" style="width:auto">🔄 Recharger</button>
+          <span style="color:var(--text3);font-size:10px">Si nouveau client ajouté</span>
+        </div>
+        <div class="form-hint">Chargé 1× au démarrage → 0 appel API inutile.</div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" id="btnTest">🔌 Tester</button>
+        <button class="btn btn-primary"   id="btnSave">💾 Sauvegarder</button>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <div class="panel" id="panel-stats">
+      <div class="stats-grid">
+        <div class="stat-card red"><div class="stat-label">Commentaires</div><div class="stat-value red" id="statTotal">0</div></div>
+        <div class="stat-card green"><div class="stat-label">Mots-clés trouvés</div><div class="stat-value green" id="statKeyword">0</div></div>
+        <div class="stat-card white"><div class="stat-label">Ce mois</div><div class="stat-value" id="statMonth">0</div></div>
+        <div class="stat-card red"><div class="stat-label">Erreurs</div><div class="stat-value red" id="statErrors">0</div></div>
+      </div>
+      <div class="divider">Chaînes les + actives</div>
+      <div class="top-list" id="channelStats" style="margin-bottom:14px">
+        <div style="color:var(--text3);padding:7px 10px;font-size:11px">Aucune donnée</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:7px">
+        <button class="btn btn-secondary" id="btnClear"    style="width:100%">🗑 Vider l'historique</button>
+      </div>
+    </div>
+
+  </div><!-- /.content -->
+
+  <div id="scanOverlay">
+    <div id="scanOverlayContent">
+      <div class="scan-frame">
+        <img id="scanGif" src="icons/scan_kid.jpg" alt="Scan en cours..." />
+      </div>
+      <div id="scanLabel">Scan en cours...</div>
+      <div class="scan-progress"><div class="scan-progress-bar"></div></div>
+      <div id="scanDots"><span>.</span><span>.</span><span>.</span></div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════
+       BULLES YOUTUBE FLOTTANTES
+  ═══════════════════════════════════════════ -->
+  <!-- bulles déplacées dans popup.js (CSP MV3 interdit les scripts inline) -->
+
+  <script src="popup.js"></script>
+</body>
+</html>
